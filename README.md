@@ -32,6 +32,10 @@ python scripts/register_webhook.py https://<your-app>.vercel.app/webhook
 npx vercel env add LINQ_WEBHOOK_SECRET # value printed by the script, then redeploy
 ```
 
+After the first deploy the project is connected to this GitHub repo, so every push
+to `main` deploys to production and other branches get preview deployments.
+`GET /health` reports which env vars are set (true/false only, never values).
+
 The webhook verifies Linq's signature when `LINQ_WEBHOOK_SECRET` is set, ignores
 outbound/duplicate events, and always returns 200 after replying so Linq doesn't
 retry and double-send.
