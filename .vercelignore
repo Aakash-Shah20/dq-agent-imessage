@@ -1,4 +1,6 @@
 .venv
 __pycache__
-dq_agent/transactions.csv
-dq_agent/dq_report.md
+.pytest_cache
+tests
+scripts
+docs

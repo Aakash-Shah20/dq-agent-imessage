@@ -1,5 +1,26 @@
+# Secrets
 .env
-.venv/
+.env.*
+!.env.example
+
+# Python
 __pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Vercel
 .vercel/
-.vercel
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Scratch / generated output
+scratch/
+*.log
+dq_agent/dq_report.md
+dq_agent/transactions.csv
