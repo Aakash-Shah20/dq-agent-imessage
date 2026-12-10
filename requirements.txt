@@ -1,0 +1,6 @@
+fastapi>=0.115
+anthropic>=0.125
+linq-python[webhooks]>=0.75
+pandas>=2.2
+numpy>=1.26
+python-dotenv>=1.0
