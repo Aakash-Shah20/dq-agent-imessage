@@ -6,17 +6,16 @@ Text your data quality agent over iMessage, powered by [Linq](https://linqapp.co
 
 ![iMessage conversation with DQ Agent](docs/screenshot.png)
 
-> **You:** How clean is the orders data?
+> **You:** is today's data healthy?
 >
-> **DQ Agent:** The biggest issue is duplicate IDs: 15 order_ids appear more than
-> once, covering 30 of the 1,000 rows. There are also 13 out-of-range amounts
-> (8 negative, 5 above 5,000) and 45 missing values across amount, customer_id
-> and status.
+> **DQ Agent:** Mostly healthy (95/100). 3 issues, top 2: 30 missing customer_ids,
+> 4 duplicate order_ids. Want details?
 >
-> **You:** Any duplicate order ids?
+> **You:** yes
 >
-> **DQ Agent:** Yes, 15 order_ids appear more than once (30 rows), and the
-> duplicates carry conflicting data rather than being exact copies.
+> **DQ Agent:** 30 customer_ids are missing (3.0% of rows), and 4 order_ids are
+> duplicated across 8 rows whose contents differ (0.8%). There are also 5 invalid
+> amounts outside the valid 0–10,000 range, 3 negative and 2 above 10,000 (0.5%).
 
 ## How it works
 
@@ -25,7 +24,7 @@ Your phone ──iMessage──> Linq ──message.received──> POST /webhoo
                                                      (FastAPI on Vercel)
                                                           │
                                                           ▼
-                                     DQ Agent: pandas runs checks + profile locally
+                                     DQ Agent: pandas runs checks, scores severity locally
                                                           │ aggregates only
                                                           ▼
                                                         Claude
@@ -36,9 +35,19 @@ Your phone <──iMessage── Linq <──chats.messages.send─────�
 1. You text a question to your Linq number.
 2. Linq sends a signed `message.received` webhook to the FastAPI app on Vercel.
 3. DQ Agent loads `data/sample_orders.csv` and runs the checks locally with pandas:
-   nulls, duplicate IDs, out-of-range values, unparseable dates and a column profile.
-4. Claude gets only those aggregates (counts, percentages, min/max) plus your question,
-   and writes a short, plain-text answer.
+   missing values, duplicate IDs, out-of-range values and unreadable dates. Each root
+   cause raises one flag, graded by severity:
+   - **critical**: likely to break downstream numbers (e.g. ≥5% of a required column
+     missing, or ≥1% of rows with duplicate IDs or invalid values)
+   - **warning**: a real problem, but small enough that the data is still usable
+   - **info**: worth knowing, not a problem (e.g. a few gaps in an optional column)
+
+   Critical and warning flags make up a 0–100 health score and a verdict
+   (Healthy, Mostly healthy, Needs attention, Unhealthy). Info flags don't count.
+   Ranges are business rules (amount 0–10,000), so normal skew is never flagged.
+4. Claude gets only those aggregates (counts, percentages, min/max) plus your question.
+   Health questions get the verdict and top 1–2 issues; "yes" or "details" gets the
+   full list. If Claude is unavailable, the app texts the verdict line on its own.
 5. The app replies in the same chat through the Linq API.
 
 **Raw rows never go to Claude.** Category lists are dropped for any column with more
@@ -57,7 +66,7 @@ flowchart LR
         app["FastAPI app<br/>POST /webhook"]
         subgraph dq["DQ Agent"]
             rows[("Raw rows<br/>sample_orders.csv")]
-            checks["Checks + profile<br/>(pandas, local)"]
+            checks["Checks + severity + score<br/>(pandas, local)"]
             rows --> checks
         end
         app --> checks
@@ -112,8 +121,14 @@ scripts/register_webhook.py  Subscribes your deployment to message.received
 tests/test_app.py         Privacy, checks and webhook tests
 ```
 
-The sample data has planted issues: 20/15/10 nulls in amount/customer_id/status,
-15 duplicate order_ids, 8 negative amounts and 5 amounts above 50,000.
+The sample data is about 97% clean, with exactly 3 planted issues (documented in
+`data/generate_orders.py`):
+
+1. 30 missing `customer_id`s (3% of rows)
+2. 4 duplicate `order_id`s (8 rows involved, with different contents)
+3. 5 invalid `amount`s: 3 negative and 2 above 10,000
+
+Expected result: **Mostly healthy (95/100)**, three warnings, nothing else flagged.
 
 ## Setup
 
