@@ -45,6 +45,59 @@ Your phone <──iMessage── Linq <──chats.messages.send─────�
 than 20 distinct values, so IDs never leave the process. `tests/test_app.py` checks
 that no order ID or row appears in the payload sent to Claude.
 
+## Solution design
+
+```mermaid
+flowchart LR
+    phone(["📱 Phone<br/>(iMessage)"])
+    linq["Linq<br/>number + API"]
+    claude["Claude API"]
+
+    subgraph vercel["Vercel"]
+        app["FastAPI app<br/>POST /webhook"]
+        subgraph dq["DQ Agent"]
+            rows[("Raw rows<br/>sample_orders.csv")]
+            checks["Checks + profile<br/>(pandas, local)"]
+            rows --> checks
+        end
+        app --> checks
+    end
+
+    phone -- "text" --> linq
+    linq -- "message.received webhook" --> app
+    checks -- "summaries only<br/>(counts, %, min/max)" --> claude
+    claude -- "1–3 sentence answer" --> app
+    app -- "reply via Linq API" --> linq
+    linq -- "iMessage" --> phone
+```
+
+Raw rows never leave DQ Agent. Claude only sees summary numbers and the question.
+
+### Design decisions
+
+- **Python + FastAPI, not Linq's TypeScript example.** DQ Agent is already Python and
+  pandas, so the webhook imports it directly instead of rewriting it or running a
+  second service.
+- **Vercel for the webhook.** Linq needs a public HTTPS URL. Vercel gives one with
+  no server to manage, and redeploys on every push to `main`.
+- **Privacy by design.** The checks run locally and only aggregates go to the LLM,
+  so no customer data or IDs reach Claude, and the prompt stays small whatever the
+  table size.
+- **Short replies.** It's texting, so answers are 1–3 plain sentences with exact
+  numbers: no tables, no markdown.
+
+### Trade-offs and next steps
+
+- **Sample CSV, not a live warehouse.** Easy to demo and reproduce. Next: connect
+  to Postgres, Snowflake or BigQuery and run the same checks there.
+- **Webhook signature verification.** Already on: requests without a valid Linq
+  signature get a 401. Next: move duplicate-event tracking to shared storage
+  (e.g. Redis) so retries are caught across serverless instances.
+- **Docker + GitHub Actions.** Next: a Dockerfile for running anywhere outside
+  Vercel, and CI that runs the tests on every push.
+- **MCP tools.** Next: expose the checks as MCP tools so Claude can choose which
+  check to run for a question, instead of getting one fixed summary.
+
 ## Project structure
 
 ```
